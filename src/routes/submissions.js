@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../../db');
-const { runTests } = require('../../services/onlinecompiler');
+const { runTests } = require('../services/onlinecompiler');
 const { executionMetrics } = require('../services/submission-metrics');
 const requireAuth = require('../middlewares/require-auth');
 
