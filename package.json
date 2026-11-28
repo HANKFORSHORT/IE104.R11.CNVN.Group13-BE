@@ -1,7 +1,7 @@
 {
   "name": "ie104.group13.be",
   "version": "1.0.0",
-  "description": "",
+  "description": "Astra Online Judge backend for UIT IE104 Group 13",
   "main": "db.js",
   "scripts": {
     "test": "node --test test/*.test.js",
@@ -12,16 +12,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/HANKFORSHORT/IE104.Group13.BE.git"
+    "url": "git+https://github.com/HANKFORSHORT/IE104.R11.CNVN.Group13-BE.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/HANKFORSHORT/IE104.Group13.BE/issues"
+    "url": "https://github.com/HANKFORSHORT/IE104.R11.CNVN.Group13-BE/issues"
   },
-  "homepage": "https://github.com/HANKFORSHORT/IE104.Group13.BE#readme",
+  "homepage": "https://github.com/HANKFORSHORT/IE104.R11.CNVN.Group13-BE#readme",
   "dependencies": {
     "bcryptjs": "3.0.3",
     "cors": "^2.8.6",
