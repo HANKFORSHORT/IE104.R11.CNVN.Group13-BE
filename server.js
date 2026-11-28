@@ -22,7 +22,8 @@ app.use(cors({
   },
   credentials: true
 }));
-app.use(express.json({ limit: '16kb' }));
+// Allow the compiler endpoint's 256 KiB source limit plus JSON overhead.
+app.use(express.json({ limit: '272kb' }));
 app.use('/api/v1', requireAllowedOrigin);
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1', profileRouter);
