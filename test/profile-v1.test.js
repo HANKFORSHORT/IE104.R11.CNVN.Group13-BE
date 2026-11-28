@@ -1,4 +1,5 @@
 'use strict';
+process.env.NODE_ENV = 'development';
 process.env.DB_HOST = 'localhost';
 process.env.FRONTEND_ORIGIN = 'http://localhost:5500';
 process.env.FRONTEND_URL = 'http://localhost:5500/';
@@ -13,6 +14,7 @@ const auth = require('../src/services/auth-service');
 const router = require('../src/routes/profiles');
 const requireAllowedOrigin = require('../src/middlewares/origin');
 const errorHandler = require('../src/middlewares/error-handler');
+const cookies = require('../src/utils/cookies');
 
 test('public and private profile API, updates, validation and conflicts', async () => {
   const user = {
@@ -123,7 +125,8 @@ test('rankings list only public profile fields and use the signed-in viewer for 
       country_code: 'VN', region: 'apac', rating: 1850, solved_count: 5,
       is_friend: viewerId ? 1 : 0 }];
   };
-  auth.authenticate = async (req) => req.get('Cookie') === '__Host-astra_session=test-token'
+  const rankingCookie = `${cookies.SESSION_COOKIE}=test-token`;
+  auth.authenticate = async (req) => req.get('Cookie') === rankingCookie
     ? { userId: 41, user: { id: '41' } } : null;
   const app = express();
   app.use('/api/v1', router);
@@ -139,7 +142,7 @@ test('rankings list only public profile fields and use the signed-in viewer for 
     assert.equal(publicItem.solvedCount, 5);
     assert.equal(publicItem.friend, false);
     assert.equal(publicItem.email, undefined);
-    const ownResponse = await fetch(url, { headers: { Cookie: '__Host-astra_session=test-token' } });
+    const ownResponse = await fetch(url, { headers: { Cookie: rankingCookie } });
     assert.equal((await ownResponse.json()).data.items[0].friend, true);
     assert.deepEqual(viewers, [null, 41]);
   } finally {

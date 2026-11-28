@@ -1,5 +1,6 @@
 'use strict';
 // Isolated API smoke test: an in-memory repository stands in for MySQL.
+process.env.NODE_ENV = 'production';
 process.env.DB_HOST = 'localhost';
 process.env.FRONTEND_ORIGIN = 'http://localhost:5500';
 process.env.FRONTEND_URL = 'http://localhost:5500/';
