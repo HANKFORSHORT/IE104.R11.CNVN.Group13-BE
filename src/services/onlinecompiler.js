@@ -6,7 +6,6 @@ async function oc(path, body) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      // TODO: kiểm tra docs. MCP chấp nhận "Authorization: Bearer <key>"
       Authorization: `Bearer ${KEY}`,
     },
     body: JSON.stringify(body),
@@ -20,15 +19,9 @@ async function oc(path, body) {
   return data;
 }
 
-// Chấm với test do mình truyền vào (verified: POST /api/run-tests/, tối đa 10 test/lần)
+// Judge the supplied test cases through the existing synchronous API.
 function runTests({ compiler, code, tests }) {
   return oc('/api/run-tests/', { compiler, code, tests });
 }
 
-// Chấm với problem đã lưu trên dashboard (test ẩn nằm bên họ)
-// TODO: xác nhận đúng path + body trong docs "stored problems"
-function judgeStored({ problem, compiler, code }) {
-  return oc('/api/judge/', { problem, compiler, code });
-}
-
-module.exports = { runTests, judgeStored };
+module.exports = { runTests };

@@ -1,8 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const db = require('../db');
+const db = require('../../db');
 
-// 1. Danh sách bài tập: các trường dùng cho bảng Problems.
+// Keep the legacy problem-list fields used by the frontend.
 // GET /api/problems
 router.get('/', async (req, res) => {
   try {

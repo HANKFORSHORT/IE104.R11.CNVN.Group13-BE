@@ -1,219 +1,136 @@
-# Astra Online Judge — Backend API (`IE104.Group13.BE`)
+# Astra Online Judge backend
 
-Backend API cho nền tảng luyện tập và thi đấu lập trình **Astra** (môn học IE104 - Phát triển ứng dụng Web). Hệ thống được xây dựng bằng **Node.js (Express)**, sử dụng **MySQL 8.4** lưu trữ trên **Aiven Cloud** và triển khai trên **Render**.
+Astra is the algorithm practice and contest site built by Group 13 for IE104 (Internet and Web Technology), class R11.CNVN, at UIT, VNU-HCM. This CommonJS Node.js API serves the [Astra frontend](https://github.com/HANKFORSHORT/IE104.R11.CNVN.Group13-FE). The frontend is hosted on GitHub Pages; this API is hosted on Render and stores its data in MySQL on Aiven. The code also calls OnlineCompiler for judging, Google/Facebook for optional sign-in, and SMTP for password resets.
 
-## 1. Kiến trúc & Công nghệ sử dụng
+## Stack and layout
 
-* **Runtime & Framework:** Node.js, Express.js
-* **Database:** MySQL 8.4.11 (Hosted on Aiven Cloud với kết nối bảo mật SSL/TLS)
-* **Database Client:** DBeaver (kết nối qua CA Certificate `ca.pem`)
-* **Deployment:** Render (Backend Web Service) + Aiven (Managed MySQL)
-* **Các thư viện chính:** `express`, `mysql2`, `dotenv`, `cors`
-
-## 2. Cấu trúc thư mục hiện tại
+- Node.js 20+ and Express 5; tested here with Node 26.8.1.
+- MySQL 8.4 via `mysql2/promise`, with TLS for a remote host.
+- `bcryptjs` for password hashes, signed JWT sessions in HttpOnly cookies, `cors`, `dotenv`, and `nodemailer`.
 
 ```text
-IE104.Group13.BE/
-├── certs/
-│   └── ca.pem              # Chứng chỉ SSL CA của Aiven MySQL
-├── .env                    # Biến môi trường kết nối DB (không commit lên Git)
-├── .gitignore              # Loại trừ node_modules/, .env và file tạm
-├── db.js                   # Khởi tạo MySQL Connection Pool kèm cấu hình SSL
-├── server.js               # Entry point của Express server & API kiểm tra kết nối
-├── package.json            # Khai báo dependencies và scripts
-└── README.md               # Tài liệu hướng dẫn dự án
-
+server.js              Express entry point; npm start and Render use this file
+db.js                  MySQL connection pool and TLS setup
+src/config.js           frontend origins, JWT and OAuth configuration
+src/routes/             HTTP routes, including preserved legacy /api routes
+src/controllers/        V1 request/response handlers
+src/services/           account logic, mail, OAuth and OnlineCompiler calls
+src/repositories/       V1 database queries
+src/middlewares/        authentication, origin policy and V1 errors
+src/utils/              cookies, JWT and HTTP errors
+db/migrations/          versioned SQL schema
+db/seeds/               optional sample profile data
+certs/ca.pem            bundled public CA certificate for remote MySQL
+scripts/                migration, guarded demo seeds and no-DB smoke check
+test/                   Node test-runner tests
+docs/                   current API, baseline and manual test guides
+db_docs/                historical course database and OAuth notes
 ```
 
-## Public profile API
+`server.js` and the `npm start` command remain at the repository root for deployment compatibility. `db.js` remains at the root because the migration and seed scripts import it. The older `/api/*` responses and newer `/api/v1/*` responses intentionally have different envelopes; see [API reference](docs/API.md).
 
-`GET /api/profiles/:handle` returns an active user's public profile, rating, solved and submission counts, UTC daily submission activity for the last year, and earned achievements. Profiles with `user_settings.is_profile_public = 0` return 404. The response excludes email, password hashes, source code and other private account fields. This endpoint does not authenticate the browser; private profile and settings APIs require server-side authentication.
+## Run locally
 
-## Phase 1: profile identity schema and sample users
-
-This backend repository keeps its SQL in `db/migrations/` and `db/seeds/`. The baseline schema was copied unchanged from the IE104 materials. `0002_add_oauth_accounts.sql` makes `users.password_hash` nullable and adds Google/Facebook provider links. Existing `user_id`, `handle`, and `country_code` are retained; later API responses will map them to `id`, `username`, and `country`. See [`DATABASE.md`](db_docs/database%20%26%20coding_guideline/DATABASE.md) and [`ERD.md`](db_docs/database%20%26%20coding_guideline/ERD.md).
-
-For a **local throwaway MySQL 8.4 database**:
-
-```bash
-npm ci
-cp .env.example .env
-# Set DB_USER, DB_PASSWORD and DB_NAME for your local MySQL instance.
-npm run db:migrate
-npm run db:migrate  # should apply zero files the second time
-npm run db:seed:profiles
-```
-
-The `db/seeds/profile_users.sql` seed creates ten fictional public profiles with ordinary handles and names, with `example.invalid` emails. Passwords for its eight password accounts are random and undisclosed; two OAuth-only accounts use `fixture:` provider IDs that no real provider will return. These are **view-only sample accounts**, not login credentials. They appear as regular profiles in the public profile page. The seed is blocked when `NODE_ENV=production` and requires a local DB unless `ALLOW_REMOTE_DEMO_SEED=1` is explicitly set for a disposable remote development DB. It leaves unrelated users unchanged on rerun and renames any matching older sample accounts while preserving their IDs. Sample ratings are illustrative; solved and submission counts stay zero until actual judged submissions exist.
-
-Do not run the sample seed on a production Aiven database. The live schema could not be verified from this workspace because the database login was rejected. Apply `0002_add_oauth_accounts.sql` before running the seed in a disposable database. The profile write APIs belong to a later phase.
-
-## Phase 2: authentication
-
-Run migrations `0001` and `0002` before starting the API. Copy `.env.example` to `.env`, enter database credentials, an actual `FRONTEND_ORIGIN` and `FRONTEND_URL`, and a random `JWT_SECRET` of at least 32 bytes. For local development, serve the frontend on the origin in `FRONTEND_ORIGIN` (the example uses `http://localhost:5500`); the backend runs on `http://localhost:3000`. Configure Google and Facebook independently: set an ID, secret, and callback URL together for each provider you enable. Unconfigured provider routes return `OAUTH_UNAVAILABLE`; email login and configured providers remain available. The browser must call API endpoints with `credentials: 'include'`. The server allows credentialed CORS only for the configured FE origin and requires that origin on POST requests.
-
-```bash
-npm ci
-npm run db:migrate     # local or disposable MySQL 8.4 only
-npm start
-```
-
-The API uses direct OAuth authorization-code flows: only two providers are needed, and this keeps the provider logic in Astra's existing service layers without adding Passport sessions. Passwords use bcryptjs. JWTs are signed with `JWT_SECRET`, sent in an HttpOnly, Secure, SameSite=None cookie, and backed by hashed, revocable rows in `auth_sessions`. Google login automatically links an existing account only when Google reports a verified email. Facebook does not provide an equivalent verified-email claim: if its email matches an Astra account, the callback sends the browser to `login.html?auth_error=ACCOUNT_LINK_REQUIRED&provider=facebook`. The user signs in to Astra and starts `GET /api/v1/auth/facebook/link` to finish linking. New Facebook-only accounts use a private placeholder email even if Facebook supplied an address, until a verified-email flow is added. The FE login page shows the account-link prompt and resumes Facebook linking after the user signs in.
-
-| Method | Route | Request or result |
-| --- | --- | --- |
-| POST | `/api/v1/auth/register` | `{ "username", "email", "password", "displayName"?, "country"?, "emailNotifications"? }`; 201 `{ "data": user }` |
-| POST | `/api/v1/auth/login` | `{ "email", "password" }`; 200 `{ "data": user }` |
-| GET | `/api/v1/auth/me` | Current user, or 401 `UNAUTHENTICATED` |
-| POST | `/api/v1/auth/logout` | Revokes the session and clears its cookie |
-| GET | `/api/v1/auth/google`, `/api/v1/auth/facebook` | Redirects to provider; optional same-origin `returnTo` query |
-| GET | `/api/v1/auth/google/link`, `/api/v1/auth/facebook/link` | Requires Astra session; links a provider after callback |
-
-All error responses have `{ "error": { "code": "...", "message": "..." } }`. A user object has `id` (string), `username`, `email` (null for new Facebook-only accounts), `displayName`, `avatarUrl`, and `emailVerified`; it never includes `password_hash` or internal placeholder addresses. This is the current-auth snapshot, not the Phase 3 full own-profile response.
-
-Example local requests (replace the password and email; keep the cookie jar out of Git):
-
-```bash
-curl -i -c /tmp/astra-cookies.txt -H 'Origin: http://localhost:5500' -H 'Content-Type: application/json' -d '{"username":"sam_lee","email":"sam@example.com","password":"a-long-private-password"}' http://localhost:3000/api/v1/auth/register
-curl -i -b /tmp/astra-cookies.txt -H 'Origin: http://localhost:5500' http://localhost:3000/api/v1/auth/me
-curl -i -b /tmp/astra-cookies.txt -H 'Origin: http://localhost:5500' -X POST http://localhost:3000/api/v1/auth/logout
-curl -i -c /tmp/astra-cookies.txt -H 'Origin: http://localhost:5500' -H 'Content-Type: application/json' -d '{"email":"sam@example.com","password":"a-long-private-password"}' http://localhost:3000/api/v1/auth/login
-```
-
-OAuth app creation and callback registration are in [OAuth setup](db_docs/OAUTH_SETUP.md). There are no live provider credentials in this repository. FE pages and the header use `GET /api/v1/auth/me` to display the server session.
-
-## Phase 3: profile API
-
-The existing users, user_settings, oauth_accounts, user_problem_stats, submissions,
-and achievement tables supply the profile data. No new migration is needed.
-The existing GET /api/profiles/:handle route remains available.
-
-| Method | Route | Result |
-| --- | --- | --- |
-| GET | `/api/v1/users/:username` | Public profile; 404 for missing, inactive, or private profiles |
-| GET | `/api/v1/me` | Own profile, including email, linked providers, and settings; requires login |
-| PATCH | `/api/v1/me` | Update any of username, displayName, bio, avatarUrl, country; requires login |
-
-Success responses use `{ "data": ... }`; errors use `{ "error": { "code": "...", "message": "..." } }`.
-The public profile includes id, username, displayName, bio, avatarUrl, country
-(two-letter code), region, rating, maxRating, createdAt, solvedCount,
-submissionCount, activity, and achievements. It never includes email or
-settings. The own response adds email, linkedProviders, and settings.
-
-Example public response:
-
-```json
-{
-  "data": {
-    "id": "7",
-    "username": "sam_lee",
-    "displayName": "Sam Lee",
-    "bio": "Solving problems",
-    "avatarUrl": null,
-    "country": "VN",
-    "region": null,
-    "rating": 1200,
-    "maxRating": 1300,
-    "createdAt": "2026-01-01T00:00:00.000Z",
-    "solvedCount": 3,
-    "submissionCount": 9,
-    "activity": [],
-    "achievements": []
-  }
-}
-```
-
-PATCH accepts only those five profile fields. username is 3–40 ASCII letters,
-digits, underscore or hyphen; displayName is 1–100 characters or null; bio
-is at most 200 characters or null; avatarUrl must be HTTPS (HTTP localhost
-is allowed for local development), or null; country is a two-letter code
-or null. A blank avatar URL also clears it. A duplicate username returns
-409 USERNAME_TAKEN. An authenticated owner can still read their profile
-when settings.isProfilePublic is false.
-
-Examples, after signing in with the cookie jar from Phase 2:
-
-```bash
-curl -i http://localhost:3000/api/v1/users/sam_lee
-curl -i -b /tmp/astra-cookies.txt http://localhost:3000/api/v1/me
-curl -i -b /tmp/astra-cookies.txt -X PATCH -H 'Origin: http://localhost:5500' \
-  -H 'Content-Type: application/json' \
-  -d '{"displayName":"Sam Lee","bio":"Learning algorithms","country":"VN"}' \
-  http://localhost:3000/api/v1/me
-```
-
-Run `npm test` for the in-memory auth, profile, account-list, and reset tests. A live MySQL
-request and Google/Facebook login still require deployment with the correct
-environment variables and migration 0002.
-
-### User account pages (FE wiring)
-
-The FE uses `/api/v1` for account data. Routes returning private data require the
-`__Host-astra_session` cookie and return `{ "data": ... }`; failures return
-`{ "error": { "code": "...", "message": "..." } }`.
-
-| Route | Method | Purpose |
-| --- | --- | --- |
-| `/api/v1/auth/forgot-password` | POST | Send reset email; body `{ "email": "..." }` |
-| `/api/v1/auth/reset-password` | POST | Use emailed token; body `{ "token": "...", "newPassword": "..." }` |
-| `/api/v1/auth/change-password` | POST | Authenticated password change; body `{ "currentPassword": "...", "newPassword": "..." }` |
-| `/api/v1/me/settings` | PATCH | Update profile visibility or notification preferences |
-| `/api/v1/me/submissions` | GET | Own submissions; `?limit=50&cursor=...` |
-| `/api/v1/me/solved` | GET | Own accepted problems; `?limit=50&cursor=...` |
-| `/api/v1/users/:username/solved` | GET | Public accepted problems, subject to profile visibility |
-| `/api/v1/me/notifications` | GET | Own notifications; `?limit=50&cursor=...` |
-| `/api/v1/me/notifications/:id` | PATCH | Mark one notification read |
-| `/api/v1/me/notifications/read-all` | POST | Mark all notifications read |
-
-Password reset uses a random, single-use token stored only as a SHA-256 hash in
-`password_reset_tokens`. Links expire after 30 minutes. The forgot endpoint
-returns the same message for existing and unknown emails, and limits an account
-to one reset request in five minutes. Password reset revokes all existing sessions.
-
-Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and
-`SMTP_FROM` in the Render Environment. `SMTP_SECURE=true` is usual for port
-465; use `false` with port 587 and STARTTLS. The sender address must be allowed
-by your SMTP provider. Do not put SMTP secrets in a tracked file. If SMTP is
-not configured or delivery fails, the forgot endpoint returns HTTP 503.
-
-For the GitHub Pages FE URL supplied for this project, set
-`FRONTEND_ORIGIN=https://hankforshort.github.io` and
-`FRONTEND_URL=https://hankforshort.github.io/IE104.R11.CNVN.Group13-FE/`.
-The former is an origin; the latter includes the page subpath and trailing slash.
-Both the FE and BE must be deployed for live login to work. Cookies are Secure
-and SameSite=None because GitHub Pages and Render are different sites; browsers
-that block third-party cookies may still prevent persistent sessions. Serving
-both on domains under one site avoids that browser limitation.
-
-Quick checks after migration and deployment:
+Prerequisites: Node.js 20+, npm, and a **disposable** MySQL 8 instance with a user allowed to create tables. Optional features need their own provider accounts. The API starts without OAuth, SMTP or OnlineCompiler credentials, but those features cannot complete until configured.
 
 ```sh
-curl -i https://ie104-r11-cnvn-group13-be.onrender.com/api/health
-curl -i -H 'Content-Type: application/json' \
-  -d '{"email":"someone@example.com"}' \
-  https://ie104-r11-cnvn-group13-be.onrender.com/api/v1/auth/forgot-password
-curl -i https://ie104-r11-cnvn-group13-be.onrender.com/api/v1/users/a-public-username
+git clone https://github.com/HANKFORSHORT/IE104.R11.CNVN.Group13-BE.git
+cd IE104.R11.CNVN.Group13-BE
+npm ci
+cp .env.example .env
 ```
 
-A successful forgot response means a request was accepted; it does not disclose
-whether that email belongs to an account. Test delivery with a real account you
-control, then use the emailed link. For credentialed browser requests, the
-response must include `Access-Control-Allow-Origin` for the exact FE origin and
-`Access-Control-Allow-Credentials: true`.
+Edit `.env`: enter the local `DB_*` values, set `FRONTEND_ORIGIN=http://localhost:5500`, `FRONTEND_URL=http://localhost:5500/`, and replace `JWT_SECRET` with at least 32 random bytes. For example, generate a secret with `openssl rand -hex 32`; paste it into `.env`, never into Git. The sample `.env.example` lists every supported variable.
 
+```sh
+npm run db:migrate
+npm start
+curl http://localhost:3000/api/health
+```
 
-## Rankings and user 41 demo data
+A healthy database returns JSON with `status: "ok"` and `database: "connected"`. To use the companion frontend locally, serve it at `http://localhost:5500` and add `?local=1` to its page URL so it calls `http://localhost:3000`. The API permits the configured frontend origin and accepts credentialed browser requests. If MySQL is absent, `npm start` still opens the listener but DB-backed endpoints, including `/api/health`, return their existing 500 responses.
 
-`GET /api/v1/rankings` lists active users with public profiles, current ratings,
-solved counts from `user_problem_stats`, and a `friend` flag for signed-in viewers.
-The frontend Rankings page uses this response, so each competitor link resolves
-to the same account as the public profile API. It no longer shows synthetic season
-totals.
+`npm run db:migrate` records checksums in `schema_migrations` and skips migrations already applied. Use the sample seeds only on a local or explicitly disposable database: `npm run db:seed:profiles` adds view-only users; `npm run db:seed:demo-user-41` adds illustrative data to existing user 41. The scripts reject production and require `ALLOW_REMOTE_DEMO_SEED=1` for a remote disposable database. Do not run either against the live Aiven database.
 
-`npm run db:seed:demo-user-41` adds a small, re-runnable fixture to the existing
-Heng account (user ID 41): six illustrative submission records, five solved
-problems, two achievements, four notifications, and follows of three existing
-fixture users. It fills empty profile fields and a zero rating, and preserves the
-account's handle, email, password, OAuth links, and session. The script refuses
-production mode and requires `ALLOW_REMOTE_DEMO_SEED=1` for a remote development
-database. Apply it only to the intended IE104 demo database.
+## Environment variables
+
+Set these in `.env` locally or in Render's environment settings. “Startup” means the server's existing config requires the value before it can listen. Other values are needed only when the named feature is used.
+
+| Name | Purpose | Required | Example/placeholder |
+| --- | --- | --- | --- |
+| `NODE_ENV` | Cookie security mode; set `production` on Render | No | `development` |
+| `PORT` | HTTP listener; Render supplies it | No | `3000` |
+| `DB_HOST` | MySQL host | For DB features | `localhost` |
+| `DB_PORT` | MySQL port | No | `3306` |
+| `DB_USER` | MySQL user | For DB features | `astra_dev` |
+| `DB_PASSWORD` | MySQL password | For DB features | `replace_me` |
+| `DB_NAME` | MySQL schema | For DB features | `astra_dev` |
+| `DB_SSL_CA_PATH` | Optional custom CA path; bundled CA is default for remote hosts | No | `/path/to/ca.pem` |
+| `FRONTEND_ORIGIN` | Allowed browser origin | Startup unless `FRONTEND_ORIGINS` | `http://localhost:5500` |
+| `FRONTEND_ORIGINS` | Optional comma-separated origin allow-list | No | `http://localhost:5500` |
+| `FRONTEND_URL` | Frontend base URL for redirects and reset links | Startup | `http://localhost:5500/` |
+| `JWT_SECRET` | JWT signing key, at least 32 bytes | Startup | generate locally |
+| `GOOGLE_CLIENT_ID` | Google OAuth client ID | If Google enabled | provider ID |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth secret | If Google enabled | provider secret |
+| `GOOGLE_CALLBACK_URL` | Google callback registered with provider | If Google enabled | `http://localhost:3000/api/v1/auth/google/callback` |
+| `FACEBOOK_APP_ID` | Facebook OAuth app ID | If Facebook enabled | provider ID |
+| `FACEBOOK_CLIENT_SECRET` | Facebook OAuth secret | If Facebook enabled | provider secret |
+| `FACEBOOK_CALLBACK_URL` | Facebook callback registered with provider | If Facebook enabled | `http://localhost:3000/api/v1/auth/facebook/callback` |
+| `FACEBOOK_GRAPH_VERSION` | Facebook API version | No | `v27.0` |
+| `SMTP_HOST` | Password reset mail server | For reset email | provider host |
+| `SMTP_PORT` | SMTP port | No | `587` |
+| `SMTP_SECURE` | Implicit TLS mode | No | `false` |
+| `SMTP_USER` | SMTP login; pair with password | No | provider user |
+| `SMTP_PASSWORD` | SMTP password; pair with user | No | provider secret |
+| `SMTP_FROM` | Approved sender address | For reset email | `Astra <no-reply@example.test>` |
+| `ONLINECOMPILER_URL` | Judge API base URL | No | `https://api.onlinecompiler.io` |
+| `ONLINECOMPILER_API_KEY` | Judge API credential | For submissions | provider key |
+| `ALLOW_REMOTE_DEMO_SEED` | Allows seeds on a remote **disposable** DB | No | unset normally |
+
+The Google and Facebook settings are each all-or-none groups. `FRONTEND_URL`'s origin must appear in the allowed origins. The backend has no fallback real credentials. The API intentionally retains its current startup validation and its current error behavior when an optional integration is unavailable.
+
+## API at a glance
+
+The detailed field and status-code contract is in [docs/API.md](docs/API.md). All paths below are relative to the API base URL. Private V1 calls need the session cookie; V1 writes also need the configured `Origin` header.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/health` | No | Database-backed health check |
+| GET | `/api/problems`, `/api/problems/:slug` | No | Problem list and detail |
+| POST | `/api/submissions` | Yes | Judge a solution synchronously |
+| GET | `/api/profiles/:handle` | No | Legacy public profile |
+| POST | `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/logout` | No | Email sign-up, sign-in, sign-out |
+| POST | `/api/v1/auth/forgot-password`, `/api/v1/auth/reset-password` | No | Password recovery |
+| POST | `/api/v1/auth/change-password` | Yes | Change own password |
+| GET | `/api/v1/auth/me` | Yes | Current session user |
+| GET | `/api/v1/auth/{google,facebook}` | No | Start OAuth |
+| GET | `/api/v1/auth/{google,facebook}/link` | Yes | Link provider to current account |
+| GET | `/api/v1/auth/{google,facebook}/callback` | OAuth state | Complete OAuth redirect |
+| GET, PATCH | `/api/v1/me` | Yes | Own profile and edits |
+| PATCH | `/api/v1/me/settings` | Yes | Own preferences |
+| GET | `/api/v1/me/submissions`, `/api/v1/me/solved`, `/api/v1/me/notifications` | Yes | Paginated own activity |
+| PATCH | `/api/v1/me/notifications/:id` | Yes | Mark one notification read |
+| POST | `/api/v1/me/notifications/read-all` | Yes | Mark all notifications read |
+| GET | `/api/v1/rankings`, `/api/v1/users/:username`, `/api/v1/users/:username/solved` | No/optional | Rankings and public account data |
+
+For example, `GET /api/v1/me/submissions?limit=10` returns `{ "data": { "items": [...], "nextCursor": null } }`. The FE uses `runtimeMs` and `memoryKb` from each submission item when recorded; old records can have null metrics. `POST /api/submissions` accepts `{ "slug": "a-plus-b", "compiler": "g++-15", "code": "..." }` and returns `{ "success": true, "data": { "submissionId": "17", "verdict": "AC", "score": 100 } }` on a successful judged submission. Examples are illustrative; actual IDs and verdicts depend on the database and judge.
+
+## Deploy on Render with Aiven
+
+1. Use the existing Render Web Service connected to this backend repository. Keep its current deployment branch and settings until the team checks them in the Render dashboard; no `render.yaml` or Procfile is tracked. The code's verified start command is `npm start` (`node server.js`). `npm ci` is a reproducible build/install command for a new service; confirm the existing dashboard build command before changing it.
+2. Set `NODE_ENV=production`, `FRONTEND_ORIGIN=https://hankforshort.github.io`, and `FRONTEND_URL=https://hankforshort.github.io/IE104.R11.CNVN.Group13-FE/`. Supply a private `JWT_SECRET` of at least 32 bytes. If multiple origins are needed, use `FRONTEND_ORIGINS` with the frontend URL's origin included.
+3. Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` from Aiven. The current `db.js` enables TLS automatically for a non-local host and uses `certs/ca.pem` unless `DB_SSL_CA_PATH` is set. Confirm the certificate matches your Aiven service; this checkout cannot validate the live database.
+4. Configure `ONLINECOMPILER_API_KEY` for judging. Configure Google/Facebook groups and SMTP only for features the team uses. OAuth callback URLs must exactly match their provider registration; see [OAuth notes](db_docs/OAUTH_SETUP.md).
+5. Ensure the required migrations were applied to the intended database. Keep the existing health check path `/api/health`. After deployment, run the [manual smoke checklist](docs/SMOKE_TEST.md) against the production URL with a team-controlled account.
+
+Render's free tier can cold start, and a browser may block the cross-site session cookie between GitHub Pages and Render. The backend keeps the current cookie and CORS behavior. The OnlineCompiler call is synchronous and sends at most ten database test cases per submission; this branch does not alter that limit or third-party service architecture.
+
+## Testing and project notes
+
+```sh
+npm test                    # 11 isolated tests; no live database required
+npm run smoke:unconfigured  # 30 requests across all 29 route patterns, no live services
+npm audit                   # dependency advisory check
+```
+
+For database, OAuth, SMTP and judge success paths, use the [manual smoke checklist](docs/SMOKE_TEST.md) with team-owned test accounts. The [cleanup baseline](docs/BASELINE.md) records pre-cleanup results. Historical database design documents remain in `db_docs/` for course context. There is no standalone `LICENSE` file; the team should confirm its intended license before adding one. Contributors are recorded in Git history.

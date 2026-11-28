@@ -29,7 +29,7 @@ require.cache[dbPath] = {
     }
   }
 };
-const router = require('../routes/profiles');
+const router = require('../src/routes/legacy-profiles');
 const app = express();
 app.use('/api/profiles', router);
 let server;

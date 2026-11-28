@@ -3,10 +3,10 @@ const cors = require('cors');
 require('dotenv').config();
 
 const db = require('./db');
-const problemsRouter = require('./routes/problems');
-const problemDetailsRouter = require('./routes/problem-details');
-const submissionsRouter = require('./routes/submissions');
-const profilesRouter = require('./routes/profiles');
+const problemsRouter = require('./src/routes/problems');
+const problemDetailsRouter = require('./src/routes/problem-details');
+const submissionsRouter = require('./src/routes/submissions');
+const profilesRouter = require('./src/routes/legacy-profiles');
 const config = require('./src/config');
 const authRouter = require('./src/routes/auth');
 const profileRouter = require('./src/routes/profiles');

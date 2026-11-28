@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const db = require('../db');
+const db = require('../../db');
 const { runTests } = require('../services/onlinecompiler');
-const { executionMetrics } = require('../src/services/submission-metrics');
-const requireAuth = require('../src/middlewares/require-auth');
+const { executionMetrics } = require('../services/submission-metrics');
+const requireAuth = require('../middlewares/require-auth');
 
 function mapVerdict(rawResponse = {}) {
   if (rawResponse.compile_error) return 'CE';
@@ -67,14 +67,12 @@ router.post('/', requireAuth, async (req, res) => {
     const submissionId = String(insert.insertId);
 
     try {
-      // Lấy test từ DB của mình (giới hạn 10 test/lần gọi)
+      // The judge receives at most ten cases from this database query.
       const [cases] = await db.query(
         `SELECT input_data AS input, expected_output
          FROM test_cases WHERE problem_id = ? ORDER BY display_order LIMIT 10`,
         [problem.problem_id]);
       const result = await runTests({ compiler, code, tests: cases });
-
-      console.log('OnlineCompiler raw response:', JSON.stringify(result, null, 2));
 
       const verdict = mapVerdict(result);
       const isAC = verdict === 'AC';
@@ -92,7 +90,7 @@ router.post('/', requireAuth, async (req, res) => {
         `UPDATE submissions SET status = 'completed', verdict = ?, score = ? WHERE submission_id = ?`,
         [verdict, score, submissionId]);
 
-      // Chỉ trả verdict/score, không trả input/output của test ẩn
+      // Do not return test inputs or outputs to the submitter.
       res.json({ success: true, data: { submissionId, verdict, score } });
     } catch (err) {
       await db.query(`UPDATE submissions SET status = 'failed' WHERE submission_id = ?`, [submissionId]);
