@@ -5,6 +5,7 @@
   "main": "db.js",
   "scripts": {
     "test": "node --test test/*.test.js",
+    "smoke:unconfigured": "node scripts/smoke-unconfigured.js",
     "start": "node server.js",
     "db:migrate": "node scripts/migrate.js",
     "db:seed:profiles": "node scripts/seed-profiles.js",
