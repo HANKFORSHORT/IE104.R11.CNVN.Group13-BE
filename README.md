@@ -10,7 +10,7 @@ Astra is the algorithm practice and contest site built by Group 13 for IE104 (In
 
 ```text
 server.js              Express entry point; npm start and Render use this file
- db.js                 MySQL connection pool and TLS setup
+db.js                  MySQL connection pool and TLS setup
 src/config.js           frontend origins, JWT and OAuth configuration
 src/routes/             HTTP routes, including preserved legacy /api routes
 src/controllers/        V1 request/response handlers
@@ -128,7 +128,7 @@ Render's free tier can cold start, and a browser may block the cross-site sessio
 ## Testing and project notes
 
 ```sh
-npm test                    # 10 isolated tests; no live database required
+npm test                    # 11 isolated tests; no live database required
 npm run smoke:unconfigured  # 30 requests across all 29 route patterns, no live services
 npm audit                   # dependency advisory check
 ```
