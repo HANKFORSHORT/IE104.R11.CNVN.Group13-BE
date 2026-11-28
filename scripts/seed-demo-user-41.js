@@ -79,12 +79,12 @@ async function main() {
       ['first-light', 'First Light', 'A first accepted solution on Astra.',
         'Solve one public problem.', 'images/badge-first-light.svg', accepted[0]],
       ['five-solves', 'Five Solves', 'Five different problems solved.',
-        'Solve five public problems.', 'images/logo.svg', accepted[4]]
+        'Solve five public problems.', 'images/badge-five-solves.svg', accepted[4]]
     ];
     for (const [code, name, description, requirement, image, evidence] of badges) {
       await db.execute(
         `INSERT INTO achievements (code, name, description, requirement, image_path)
-         VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE code = code`,
+         VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE image_path = VALUES(image_path)`,
         [code, name, description, requirement, image]);
       const achievement = await first(db,
         'SELECT achievement_id FROM achievements WHERE code = ?', [code]);
