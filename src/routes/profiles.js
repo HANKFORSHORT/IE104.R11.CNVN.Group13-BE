@@ -13,6 +13,7 @@ router.get('/me/solved', requireAuth, account.ownSolved);
 router.get('/me/notifications', requireAuth, account.ownNotifications);
 router.patch('/me/notifications/:id', requireAuth, account.markRead);
 router.post('/me/notifications/read-all', requireAuth, account.markAllRead);
+router.get('/rankings', controller.rankings);
 router.get('/users/:username', controller.publicProfile);
 router.get('/users/:username/solved', account.publicSolved);
 

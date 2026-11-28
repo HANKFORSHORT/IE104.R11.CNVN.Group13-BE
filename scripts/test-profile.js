@@ -113,3 +113,36 @@ test('public and private profile API, updates, validation and conflicts', async 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+
+test('rankings list only public profile fields and use the signed-in viewer for friends', async () => {
+  const viewers = [];
+  repo.listRankings = async (viewerId) => {
+    viewers.push(viewerId);
+    return [{ handle: 'hengzo_fcb207a3e9', display_name: 'Heng Zõ',
+      country_code: 'VN', region: 'apac', rating: 1850, solved_count: 5,
+      is_friend: viewerId ? 1 : 0 }];
+  };
+  auth.authenticate = async (req) => req.get('Cookie') === '__Host-astra_session=test-token'
+    ? { userId: 41, user: { id: '41' } } : null;
+  const app = express();
+  app.use('/api/v1', router);
+  app.use(errorHandler);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const url = `http://127.0.0.1:${server.address().port}/api/v1/rankings`;
+  try {
+    const publicResponse = await fetch(url);
+    assert.equal(publicResponse.status, 200);
+    const publicItem = (await publicResponse.json()).data.items[0];
+    assert.equal(publicItem.username, 'hengzo_fcb207a3e9');
+    assert.equal(publicItem.solvedCount, 5);
+    assert.equal(publicItem.friend, false);
+    assert.equal(publicItem.email, undefined);
+    const ownResponse = await fetch(url, { headers: { Cookie: '__Host-astra_session=test-token' } });
+    assert.equal((await ownResponse.json()).data.items[0].friend, true);
+    assert.deepEqual(viewers, [null, 41]);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

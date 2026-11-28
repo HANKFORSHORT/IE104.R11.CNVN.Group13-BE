@@ -69,6 +69,25 @@ async function metrics(userId) {
   };
 }
 
+async function listRankings(viewerId) {
+  const [rows] = await pool.execute(
+    `SELECT u.handle, u.display_name, u.country_code, u.region, u.rating,
+       COALESCE(solved.solved_count, 0) AS solved_count,
+       CASE WHEN f.followee_id IS NULL THEN 0 ELSE 1 END AS is_friend
+     FROM users u
+     LEFT JOIN user_settings settings ON settings.user_id = u.user_id
+     LEFT JOIN (
+       SELECT user_id, COUNT(*) AS solved_count
+       FROM user_problem_stats WHERE first_ac_at IS NOT NULL GROUP BY user_id
+     ) solved ON solved.user_id = u.user_id
+     LEFT JOIN user_follows f ON f.follower_id = ? AND f.followee_id = u.user_id
+     WHERE u.status = 'active' AND COALESCE(settings.is_profile_public, TRUE) = TRUE
+     ORDER BY u.rating DESC, u.handle ASC LIMIT 200`,
+    [viewerId]
+  );
+  return rows;
+}
+
 async function providers(userId) {
   const [rows] = await pool.execute(
     'SELECT provider FROM oauth_accounts WHERE user_id = ? ORDER BY provider',
@@ -114,4 +133,4 @@ async function updateSettings(userId, changes) {
   );
 }
 
-module.exports = { findPublicByUsername, findOwnById, metrics, providers, update, updateSettings };
+module.exports = { findPublicByUsername, findOwnById, metrics, listRankings, providers, update, updateSettings };
