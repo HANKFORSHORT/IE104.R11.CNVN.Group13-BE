@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const db = require('../db');
-const { runTests } = require('../services/onlinecompiler');
-const { executionMetrics } = require('../src/services/submission-metrics');
-const requireAuth = require('../src/middlewares/require-auth');
+const db = require('../../db');
+const { runTests } = require('../../services/onlinecompiler');
+const { executionMetrics } = require('../services/submission-metrics');
+const requireAuth = require('../middlewares/require-auth');
 
 function mapVerdict(rawResponse = {}) {
   if (rawResponse.compile_error) return 'CE';
