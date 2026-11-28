@@ -75,23 +75,39 @@ router.post('/', requireAuth, async (req, res) => {
       const result = await runTests({ compiler, code, tests: cases });
 
       const verdict = mapVerdict(result);
-      const isAC = verdict === 'AC';
-      const score = isAC ? 100 : 0;
+      const totalTests = typeof result.total === 'number'
+        ? result.total
+        : Array.isArray(result.tests) ? result.tests.length : cases.length;
+
+      const passedTests = typeof result.passed === 'number'
+        ? result.passed
+        : Array.isArray(result.tests)
+          ? result.tests.filter((t) => String(t.verdict || '').toLowerCase() === 'accepted').length
+          : (verdict === 'AC' ? totalTests : 0);
+
       const { runtimeMs, memoryKb } = executionMetrics(result);
 
       await db.query(
         `INSERT INTO executions
            (submission_id, status, verdict, total_score, max_score,
             total_execution_time_ms, peak_memory_kb, \`trigger\`, completed_at)
-         VALUES (?, 'completed', ?, ?, 100, ?, ?, 'initial', UTC_TIMESTAMP(3))`,
-        [submissionId, verdict, score, runtimeMs, memoryKb]);
+         VALUES (?, 'completed', ?, ?, ?, ?, ?, 'initial', UTC_TIMESTAMP(3))`,
+        [submissionId, verdict, passedTests, totalTests, runtimeMs, memoryKb]);
 
       await db.query(
         `UPDATE submissions SET status = 'completed', verdict = ?, score = ? WHERE submission_id = ?`,
-        [verdict, score, submissionId]);
+        [verdict, passedTests, submissionId]);
 
       // Do not return test inputs or outputs to the submitter.
-      res.json({ success: true, data: { submissionId, verdict, score } });
+      res.json({
+        success: true,
+        data: {
+          submissionId,
+          verdict,
+          score: passedTests,
+          maxScore: totalTests
+        }
+      });
     } catch (err) {
       await db.query(`UPDATE submissions SET status = 'failed' WHERE submission_id = ?`, [submissionId]);
       throw err;
