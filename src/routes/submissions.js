@@ -87,16 +87,37 @@ router.post('/', requireAuth, async (req, res) => {
 
       const { runtimeMs, memoryKb } = executionMetrics(result);
 
-      await db.query(
-        `INSERT INTO executions
-           (submission_id, status, verdict, total_score, max_score,
-            total_execution_time_ms, peak_memory_kb, \`trigger\`, completed_at)
-         VALUES (?, 'completed', ?, ?, ?, ?, ?, 'initial', UTC_TIMESTAMP(3))`,
-        [submissionId, verdict, passedTests, totalTests, runtimeMs, memoryKb]);
+      const connection = await db.getConnection();
+      try {
+        await connection.beginTransaction();
+        await connection.query(
+          `INSERT INTO executions
+             (submission_id, status, verdict, total_score, max_score,
+              total_execution_time_ms, peak_memory_kb, \`trigger\`, completed_at)
+           VALUES (?, 'completed', ?, ?, ?, ?, ?, 'initial', UTC_TIMESTAMP(3))`,
+          [submissionId, verdict, passedTests, totalTests, runtimeMs, memoryKb]);
 
-      await db.query(
-        `UPDATE submissions SET status = 'completed', verdict = ?, score = ? WHERE submission_id = ?`,
-        [verdict, passedTests, submissionId]);
+        await connection.query(
+          `UPDATE submissions SET status = 'completed', verdict = ?, score = ? WHERE submission_id = ?`,
+          [verdict, passedTests, submissionId]);
+
+        await connection.query(
+          'INSERT INTO user_problem_stats ' +
+          '(user_id, problem_id, best_score, first_ac_at, attempt_count) ' +
+          "VALUES (?, ?, ?, IF(? = 'AC', UTC_TIMESTAMP(3), NULL), 1) " +
+          'ON DUPLICATE KEY UPDATE ' +
+          'best_score = GREATEST(best_score, VALUES(best_score)), ' +
+          'first_ac_at = COALESCE(first_ac_at, VALUES(first_ac_at)), ' +
+          'attempt_count = attempt_count + 1',
+          [req.auth.userId, problem.problem_id, passedTests, verdict]);
+
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
 
       // Do not return test inputs or outputs to the submitter.
       res.json({

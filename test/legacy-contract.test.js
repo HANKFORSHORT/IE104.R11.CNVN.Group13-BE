@@ -12,6 +12,7 @@ const auth = require('../src/services/auth-service');
 const compiler = require('../src/services/onlinecompiler');
 
 const statements = [];
+const transactions = [];
 const detail = { problem_id: 1, slug: 'a-plus-b', title: 'A + B',
   description: 'Add two integers', input_format: 'two integers', output_format: 'sum',
   constraints_text: null, source: null, difficulty: 'easy', difficulty_rating: 800,
@@ -46,6 +47,7 @@ pool.query = async (sql, params = []) => {
     return [[{ input: '1 2', expected_output: '3' }]];
   }
   if (statement.startsWith('INSERT INTO executions')) return [{ insertId: 25 }];
+  if (statement.startsWith('INSERT INTO user_problem_stats')) return [{ affectedRows: 1 }];
   if (statement.startsWith('UPDATE submissions')) return [{ affectedRows: 1 }];
   if (statement.includes('FROM users u LEFT JOIN user_settings')) {
     return [params[0] === 'sam_lee' ? [{ user_id: 7, handle: 'sam_lee',
@@ -58,11 +60,19 @@ pool.query = async (sql, params = []) => {
   if (statement.includes('FROM user_achievements')) return [[]];
   throw new Error(`Unexpected SQL in legacy contract test: ${statement.slice(0, 80)}`);
 };
+pool.getConnection = async () => ({
+  beginTransaction: async () => { transactions.push('begin'); },
+  query: pool.query,
+  commit: async () => { transactions.push('commit'); },
+  rollback: async () => { transactions.push('rollback'); },
+  release: () => { transactions.push('release'); }
+});
 auth.authenticate = async (req) => req.headers.cookie === 'astra_session=test-session'
   ? { userId: 7, user: { id: '7' } } : null;
-compiler.runTests = async () => ({ verdict: 'accepted', tests: [
+let judgeResult = { verdict: 'accepted', tests: [
   { verdict: 'accepted', time: '0.015', memory: '9000' }
-] });
+] };
+compiler.runTests = async () => judgeResult;
 const app = require('../server');
 
 test('legacy routes retain frontend response shapes and judged submission writes', async () => {
@@ -107,9 +117,27 @@ test('legacy routes retain frontend response shapes and judged submission writes
     const judged = await submit(payload, 'astra_session=test-session');
     assert.equal(judged.status, 200);
     assert.deepEqual(judged.body, { success: true,
-      data: { submissionId: '17', verdict: 'AC', score: 100 } });
+      data: { submissionId: '17', verdict: 'AC', score: 1, maxScore: 1 } });
     const execution = statements.find(({ statement }) => statement.startsWith('INSERT INTO executions'));
-    assert.deepEqual(execution.params, ['17', 'AC', 100, 15, 9000]);
+    assert.deepEqual(execution.params, ['17', 'AC', 1, 1, 15, 9000]);
+    const stats = statements.find(({ statement }) => statement.startsWith('INSERT INTO user_problem_stats'));
+    assert.deepEqual(stats.params, [7, 1, 1, 'AC']);
+    assert.deepEqual(transactions, ['begin', 'commit', 'release']);
+
+    judgeResult = { verdict: 'wrong_answer', passed: 0, total: 1, tests: [
+      { verdict: 'wrong_answer', time: '0.020', memory: '8000' }
+    ] };
+    const incorrect = await submit(payload, 'astra_session=test-session');
+    assert.equal(incorrect.status, 200);
+    assert.deepEqual(incorrect.body.data, {
+      submissionId: '17', verdict: 'WA', score: 0, maxScore: 1
+    });
+    const statsWrites = statements.filter(({ statement }) =>
+      statement.startsWith('INSERT INTO user_problem_stats'));
+    assert.deepEqual(statsWrites[1].params, [7, 1, 0, 'WA']);
+    assert.deepEqual(transactions, [
+      'begin', 'commit', 'release', 'begin', 'commit', 'release'
+    ]);
     assert.equal((await submit({ ...payload, slug: 'missing' }, 'astra_session=test-session')).status, 404);
   } finally {
     await new Promise((resolve) => server.close(resolve));
