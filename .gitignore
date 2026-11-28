@@ -1,25 +1,33 @@
-
+# Dependencies and generated output
 node_modules/
+coverage/
+.nyc_output/
+dist/
+build/
 
-
+# Local configuration and secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
-
+# Logs and temporary files
 logs/
 *.log
 npm-debug.log*
-
-
 temp/
 submissions_tmp/
+*.tmp
+*.bak
+*.swp
+*~
+
+# Compiler output
 *.exe
 *.out
 *.class
 *.o
 
-
+# Editor and OS files
 .vscode/
 .idea/
 .DS_Store
