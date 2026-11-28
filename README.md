@@ -200,3 +200,20 @@ whether that email belongs to an account. Test delivery with a real account you
 control, then use the emailed link. For credentialed browser requests, the
 response must include `Access-Control-Allow-Origin` for the exact FE origin and
 `Access-Control-Allow-Credentials: true`.
+
+
+## Rankings and user 41 demo data
+
+`GET /api/v1/rankings` lists active users with public profiles, current ratings,
+solved counts from `user_problem_stats`, and a `friend` flag for signed-in viewers.
+The frontend Rankings page uses this response, so each competitor link resolves
+to the same account as the public profile API. It no longer shows synthetic season
+totals.
+
+`npm run db:seed:demo-user-41` adds a small, re-runnable fixture to the existing
+Heng account (user ID 41): six illustrative submission records, five solved
+problems, two achievements, four notifications, and follows of three existing
+fixture users. It fills empty profile fields and a zero rating, and preserves the
+account's handle, email, password, OAuth links, and session. The script refuses
+production mode and requires `ALLOW_REMOTE_DEMO_SEED=1` for a remote development
+database. Apply it only to the intended IE104 demo database.
