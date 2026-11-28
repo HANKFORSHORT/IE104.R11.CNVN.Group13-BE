@@ -40,12 +40,26 @@ router.post('/', requireAuth, async (req, res) => {
          FROM test_cases WHERE problem_id = ? ORDER BY display_order LIMIT 10`,
         [problem.problem_id]);
       const result = await runTests({ compiler, code, tests: cases });
+
+      console.log('OnlineCompiler raw response:', JSON.stringify(result, null, 2));
+
+      // Chỉ có 2 trạng thái: qua hết test -> AC (100đ), trượt -> WA (0đ)
+      const isAC =
+        result.verdict === 'AC' ||
+        result.verdict === 'Accepted' ||
+        (Array.isArray(result.results) &&
+          result.results.length > 0 &&
+          result.results.every((r) => r.passed === true || r.status === 'AC' || r.verdict === 'AC'));
+
+      const verdict = isAC ? 'AC' : 'WA';
+      const score = isAC ? 100 : 0;
+
       await db.query(
         `UPDATE submissions SET status = 'completed', verdict = ?, score = ? WHERE submission_id = ?`,
-        [result.verdict, result.score, submissionId]);
+        [verdict, score, submissionId]);
 
       // Chỉ trả verdict/score, không trả input/output của test ẩn
-      res.json({ success: true, data: { submissionId, verdict: result.verdict, score: result.score } });
+      res.json({ success: true, data: { submissionId, verdict, score } });
     } catch (err) {
       await db.query(`UPDATE submissions SET status = 'failed' WHERE submission_id = ?`, [submissionId]);
       throw err;
