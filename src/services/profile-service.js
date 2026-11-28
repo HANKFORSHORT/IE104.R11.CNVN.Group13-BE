@@ -106,6 +106,19 @@ function validateChanges(input) {
   return changes;
 }
 
+async function rankings(viewerId) {
+  const rows = await repo.listRankings(viewerId);
+  return { items: rows.map((row) => ({
+    username: row.handle,
+    displayName: row.display_name || row.handle,
+    country: row.country_code || null,
+    region: row.region || null,
+    rating: Number(row.rating),
+    solvedCount: Number(row.solved_count),
+    friend: Boolean(row.is_friend)
+  })) };
+}
+
 async function updateOwnProfile(userId, input) {
   const changes = validateChanges(input);
   try { await repo.update(userId, changes); }
@@ -143,4 +156,4 @@ async function updateOwnSettings(userId, input) {
   return ownProfile(userId);
 }
 
-module.exports = { publicProfile, ownProfile, updateOwnProfile, updateOwnSettings };
+module.exports = { publicProfile, ownProfile, rankings, updateOwnProfile, updateOwnSettings };

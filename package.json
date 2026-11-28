@@ -7,7 +7,8 @@
     "test": "node --test scripts/test-auth.js scripts/test-profile.js scripts/test-account-data.js scripts/test-reset.js",
     "start": "node server.js",
     "db:migrate": "node scripts/migrate.js",
-    "db:seed:profiles": "node scripts/seed-profiles.js"
+    "db:seed:profiles": "node scripts/seed-profiles.js",
+    "db:seed:demo-user-41": "node scripts/seed-demo-user-41.js"
   },
   "repository": {
     "type": "git",
