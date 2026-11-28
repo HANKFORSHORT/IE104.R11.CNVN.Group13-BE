@@ -25,10 +25,4 @@ function runTests({ compiler, code, tests }) {
   return oc('/api/run-tests/', { compiler, code, tests });
 }
 
-// Chấm với problem đã lưu trên dashboard (test ẩn nằm bên họ)
-// TODO: xác nhận đúng path + body trong docs "stored problems"
-function judgeStored({ problem, compiler, code }) {
-  return oc('/api/judge/', { problem, compiler, code });
-}
-
-module.exports = { runTests, judgeStored };
+module.exports = { runTests };
