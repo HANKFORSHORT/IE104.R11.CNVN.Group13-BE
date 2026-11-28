@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../db');
 const { runTests } = require('../services/onlinecompiler');
+const { executionMetrics } = require('../src/services/submission-metrics');
 const requireAuth = require('../src/middlewares/require-auth');
 
 function mapVerdict(rawResponse = {}) {
@@ -78,6 +79,14 @@ router.post('/', requireAuth, async (req, res) => {
       const verdict = mapVerdict(result);
       const isAC = verdict === 'AC';
       const score = isAC ? 100 : 0;
+      const { runtimeMs, memoryKb } = executionMetrics(result);
+
+      await db.query(
+        `INSERT INTO executions
+           (submission_id, status, verdict, total_score, max_score,
+            total_execution_time_ms, peak_memory_kb, \`trigger\`, completed_at)
+         VALUES (?, 'completed', ?, ?, 100, ?, ?, 'initial', UTC_TIMESTAMP(3))`,
+        [submissionId, verdict, score, runtimeMs, memoryKb]);
 
       await db.query(
         `UPDATE submissions SET status = 'completed', verdict = ?, score = ? WHERE submission_id = ?`,

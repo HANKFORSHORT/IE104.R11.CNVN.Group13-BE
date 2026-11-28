@@ -41,7 +41,9 @@ async function ownSubmissions(userId, query) {
     id: String(row.submission_id), problemSlug: row.problem_slug,
     problemTitle: row.problem_title, language: row.language_name,
     status: row.status, verdict: row.verdict, score: row.score == null ? null : Number(row.score),
-    sizeBytes: Number(row.code_size_bytes), submittedAt: iso(row.submitted_at)
+    sizeBytes: Number(row.code_size_bytes), submittedAt: iso(row.submitted_at),
+    runtimeMs: row.total_execution_time_ms == null ? null : Number(row.total_execution_time_ms),
+    memoryKb: row.peak_memory_kb == null ? null : Number(row.peak_memory_kb)
   }));
 }
 

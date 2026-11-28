@@ -8,13 +8,15 @@ const assert = require('node:assert/strict');
 const service = require('../src/services/account-data-service');
 const repo = require('../src/repositories/account-data-repository');
 const profiles = require('../src/repositories/profile-repository');
+const { executionMetrics } = require('../src/services/submission-metrics');
 
 test('account lists use stable cursors and public solved respects profile visibility', async () => {
   const seen = [];
   const rows = [
     { submission_id: 8, submitted_at: new Date('2026-11-28T10:00:00Z'),
       problem_slug: 'a-plus-b', problem_title: 'A + B', language_name: 'C++',
-      status: 'completed', verdict: 'AC', score: '100.00', code_size_bytes: 128 },
+      status: 'completed', verdict: 'AC', score: '100.00', code_size_bytes: 128,
+      total_execution_time_ms: 42, peak_memory_kb: 9000 },
     { submission_id: 7, submitted_at: new Date('2026-11-28T09:00:00Z'),
       problem_slug: 'a-plus-b', problem_title: 'A + B', language_name: 'C++',
       status: 'completed', verdict: 'WA', score: '0.00', code_size_bytes: 128 }
@@ -26,10 +28,14 @@ test('account lists use stable cursors and public solved respects profile visibi
   const first = await service.ownSubmissions(4, { limit: '1' });
   assert.equal(first.items[0].id, '8');
   assert.equal(first.items[0].score, 100);
+  assert.equal(first.items[0].runtimeMs, 42);
+  assert.equal(first.items[0].memoryKb, 9000);
   assert.ok(first.nextCursor);
   const second = await service.ownSubmissions(4, { limit: '1', cursor: first.nextCursor });
   assert.equal(seen[1].cursor.id, '8');
   assert.equal(second.items[0].id, '7');
+  assert.equal(second.items[0].runtimeMs, null);
+  assert.equal(second.items[0].memoryKb, null);
   assert.equal(second.nextCursor, null);
   await assert.rejects(service.ownSubmissions(4, { limit: '0' }), { status: 400 });
   await assert.rejects(service.ownSubmissions(4, { cursor: 'bad' }), { status: 400 });
@@ -44,4 +50,14 @@ test('account lists use stable cursors and public solved respects profile visibi
   };
   const solved = await service.publicSolved('public_user', {});
   assert.equal(solved.items[0].problemSlug, 'a-plus-b');
+});
+
+test('execution metrics use complete measured test results only', () => {
+  assert.deepEqual(executionMetrics({ tests: [
+    { time: '0.0213', memory: '9000' }, { time: '0.0102', memory: '12000' }
+  ] }), { runtimeMs: 32, memoryKb: 12000 });
+  assert.deepEqual(executionMetrics({ tests: [
+    { time: '0.0213', memory: '9000' }, { verdict: 'compilation_error' }
+  ] }), { runtimeMs: null, memoryKb: null });
+  assert.deepEqual(executionMetrics({ compile_error: 'error' }), { runtimeMs: null, memoryKb: null });
 });

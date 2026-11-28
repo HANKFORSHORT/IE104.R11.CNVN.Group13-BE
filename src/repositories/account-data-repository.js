@@ -11,8 +11,11 @@ async function submissions(userId, cursor, limit) {
   const [rows] = await pool.execute(
     `SELECT s.submission_id, s.status, s.verdict, s.score, s.code_size_bytes,
        s.submitted_at, p.slug AS problem_slug, p.title AS problem_title,
-       l.name AS language_name
-     FROM submissions s JOIN problems p ON p.problem_id = s.problem_id
+       l.name AS language_name, e.total_execution_time_ms, e.peak_memory_kb
+     FROM submissions s
+     LEFT JOIN executions e ON e.execution_id = (
+       SELECT MAX(e2.execution_id) FROM executions e2 WHERE e2.submission_id = s.submission_id)
+     JOIN problems p ON p.problem_id = s.problem_id
      JOIN programming_languages l ON l.language_id = s.language_id
      WHERE s.user_id = ? ${conditions}
      ORDER BY s.submitted_at DESC, s.submission_id DESC LIMIT ?`,
