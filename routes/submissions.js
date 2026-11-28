@@ -4,6 +4,38 @@ const db = require('../db');
 const { runTests } = require('../services/onlinecompiler');
 const requireAuth = require('../src/middlewares/require-auth');
 
+function mapVerdict(rawResponse = {}) {
+  if (rawResponse.compile_error) return 'CE';
+
+  const verdict = String(rawResponse.verdict || '').trim().toLowerCase();
+  const verdictMap = {
+    accepted: 'AC', ac: 'AC',
+    wrong_answer: 'WA', 'wrong answer': 'WA', wa: 'WA',
+    time_limit_exceeded: 'TLE', 'time limit exceeded': 'TLE', tle: 'TLE',
+    memory_limit_exceeded: 'MLE', 'memory limit exceeded': 'MLE', mle: 'MLE',
+    runtime_error: 'RE', 'runtime error': 'RE', re: 'RE',
+    compilation_error: 'CE', 'compilation error': 'CE', ce: 'CE',
+    output_limit_exceeded: 'OLE', 'output limit exceeded': 'OLE', ole: 'OLE',
+    internal_error: 'IE', 'internal error': 'IE', ie: 'IE',
+  };
+  if (verdictMap[verdict]) return verdictMap[verdict];
+
+  if (
+    typeof rawResponse.passed === 'number' &&
+    typeof rawResponse.total === 'number' &&
+    rawResponse.total > 0 &&
+    rawResponse.passed === rawResponse.total
+  ) return 'AC';
+
+  if (Array.isArray(rawResponse.results) && rawResponse.results.length > 0) {
+    const allPassed = rawResponse.results.every((test) =>
+      test.passed === true || ['ac', 'accepted'].includes(String(test.status || test.verdict || '').toLowerCase()));
+    if (allPassed) return 'AC';
+  }
+
+  return 'WA';
+}
+
 // POST /api/submissions  { slug, compiler, code }
 router.post('/', requireAuth, async (req, res) => {
   const { slug, compiler, code } = req.body;
@@ -43,15 +75,8 @@ router.post('/', requireAuth, async (req, res) => {
 
       console.log('OnlineCompiler raw response:', JSON.stringify(result, null, 2));
 
-      // Chỉ có 2 trạng thái: qua hết test -> AC (100đ), trượt -> WA (0đ)
-      const isAC =
-        result.verdict === 'AC' ||
-        result.verdict === 'Accepted' ||
-        (Array.isArray(result.results) &&
-          result.results.length > 0 &&
-          result.results.every((r) => r.passed === true || r.status === 'AC' || r.verdict === 'AC'));
-
-      const verdict = isAC ? 'AC' : 'WA';
+      const verdict = mapVerdict(result);
+      const isAC = verdict === 'AC';
       const score = isAC ? 100 : 0;
 
       await db.query(
