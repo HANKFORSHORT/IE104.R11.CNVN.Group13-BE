@@ -4,7 +4,7 @@
   "description": "",
   "main": "db.js",
   "scripts": {
-    "test": "node --test scripts/test-auth.js scripts/test-profile.js scripts/test-account-data.js scripts/test-reset.js",
+    "test": "node --test test/*.test.js",
     "start": "node server.js",
     "db:migrate": "node scripts/migrate.js",
     "db:seed:profiles": "node scripts/seed-profiles.js",
