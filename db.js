@@ -4,12 +4,12 @@ const path = require('path');
 require('dotenv').config();
 
 const host = process.env.DB_HOST;
-const isLocal = ['localhost', '127.0.0.1', '::1'].includes(host);
+const sslEnabled = process.env.DB_SSL === 'true';
 const caPath = process.env.DB_SSL_CA_PATH || path.join(__dirname, 'certs', 'ca.pem');
-const ssl = (isLocal && !process.env.DB_SSL_CA_PATH) ? undefined : {
+const ssl = sslEnabled ? {
   ca: fs.readFileSync(caPath),
   rejectUnauthorized: true
-};
+} : undefined;
 
 const pool = mysql.createPool({
   host,

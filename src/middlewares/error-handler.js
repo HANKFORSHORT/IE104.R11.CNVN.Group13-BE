@@ -8,6 +8,6 @@ module.exports = function errorHandler(error, req, res, next) {
   if (error instanceof HttpError) {
     return res.status(error.status).json({ error: { code: error.code, message: error.message } });
   }
-  console.error('Request failed:', error.code || 'INTERNAL_ERROR');
+  console.error('Request failed:', error);
   return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Server error' } });
 };
